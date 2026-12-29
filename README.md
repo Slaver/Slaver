@@ -19,36 +19,92 @@ With AI the language matters less than it used to. My core stack is PHP and Java
 
 ### Agent orchestrator
 
-A kanban board that turns emails and tasks into Claude Code runs in the right repository, following that repository's own conventions.
+My own control room for coding agents. Tasks arrive by email or from the board, and a team of Claude Code agents takes each one from plan to a tested pull request. I step in only where a decision is mine, on the page or in Telegram.
+
+**The pipeline.** Every step is a separate agent with its own session and permissions. The order is decided by code, not by a model.
+
+```mermaid
+flowchart LR
+    task([Task]) --> plan[Plan]
+    plan --> ok{{I approve}}
+    ok --> mock[UI mockups<br/>if needed]
+    ok --> build[Build]
+    mock --> pick{{I pick one}} --> build
+    build --> review[Review]
+    review --> test[Test in a browser]
+    review -. changes .-> build
+    test -. fail .-> build
+    test --> accept{{I accept}} --> merge([Merged PR])
+```
+
+- **Questions first:** for a complex task the planner sends one batch of questions, each with a recommended answer. Simple tasks skip approval and go straight to build.
+- **Large tasks in parts:** a big plan is split into up to 8 parts, each built by a fresh agent on the same branch.
+- **Independent review:** the reviewer sees the task, the plan and the diff, but not the builder's own report. Planner and reviewer are read-only, and the runner verifies that they changed nothing.
+- **Proof, not promises:** the tester runs the project, opens it in a browser and attaches screenshots or video.
+- **Bounded loops:** review and tests can each send work back twice, then the decision comes to me. A missing verdict never counts as approval.
+
+**Live view.** What an agent says and does is streamed to the page as it happens, and a run can be stopped at any moment.
+
+<details>
+<summary><b>Screenshots</b></summary>
+
+**Home: what needs a decision and what the agents are doing**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/orchestrator-home-dark.png">
+  <img alt="Orchestrator home page: tasks waiting for a decision, agents at work, deadlines, inbox and Claude usage limits" src="assets/orchestrator-home-light.png">
+</picture>
+
+**A finished task: reviewed, tested and ready to merge**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/orchestrator-task-dark.png">
+  <img alt="A finished task: review and test reports, screenshots from the tester, and buttons to merge or send the work back" src="assets/orchestrator-task-light.png">
+</picture>
+
+**An agent at work, live**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/orchestrator-live-dark.png">
+  <img alt="An agent at work: its plan, the finished first part and a live feed of its actions" src="assets/orchestrator-live-light.png">
+</picture>
+
+<sub>All projects, tasks and numbers are made up.</sub>
+
+</details>
+
+**Under the hood**
 
 ```mermaid
 flowchart LR
     mail([Email]) --> board
-    human([Me]) <--> board
+    me([Me]) <--> board
     tg([Telegram]) <--> board
 
     subgraph cf [Cloudflare]
-        board[Board and API<br/>Worker + D1]
+        board[Board, API, pipeline<br/>Worker + D1]
+        hub[Live hub<br/>Durable Object]
         context[(Project context<br/>R2 + AI Search)]
         mcp[MCP server]
-        board --> context
-        context --> mcp
+        board --- hub
+        board --> context --> mcp
     end
 
-    subgraph mac [Local runner]
+    subgraph mac [My machines]
         runner[Python runner] --> agent[Claude Code<br/>in a git worktree]
     end
 
-    runner <-->|outbound only| board
-    mcp --> agent
+    runner <-->|outbound only| hub
+    mcp <--> agent
     agent --> pr([Pull request])
 ```
 
-- **Pipeline:** separate plan, implementation, review and test steps, with screenshots attached to the results.
-- **Shared context over MCP:** repositories, issues, mail, calls and past decisions in one hybrid search (semantic and keyword), so an agent starts a task already knowing the project.
-- **Security by design:** the runner only makes outbound requests, secrets are stripped before anything is stored, and retrieved text is passed to the model as data, never as instructions.
+- **Shared memory over MCP:** repository docs, issues, pull requests, mail, calls and past decisions in one hybrid search (semantic and keyword). Agents read it before work and save lasting decisions back.
+- **Resilient by design:** the database is the source of truth and the live connection only speeds things up. If it drops, everything keeps working by polling, and the feed loses nothing.
+- **Secure by design:** machines accept no incoming connections, secrets are stripped before anything is stored, and retrieved text reaches the model as data, never as instructions.
+- **It improves itself, with my approval:** a retrospective agent studies a month of corrections, returned work and errors, then proposes changes to project rules, prompts and checks.
 
-*TypeScript, Cloudflare Workers, D1, Durable Objects, R2, AI Search, MCP, Python, Claude Code, Anthropic API*
+*TypeScript, Cloudflare Workers, Durable Objects, D1, R2, AI Search, MCP, Python, Claude Code, Anthropic API, Playwright*
 
 ### Real-time call assistants
 
@@ -119,10 +175,10 @@ A platform for breweries, pubs, beer shops and their customers: 350+ venues in 3
 
 ## Open source
 
+- [Switcher](https://github.com/Slaver/switcher): a macOS menu-bar app that cycles keyboard layouts in your own order and fixes text typed in the wrong one. *Swift*
 - [laravel-sluggable-redirect](https://github.com/Slaver/laravel-sluggable-redirect): my maintained fork, with Laravel 13 support, per-type unique redirects and integration tests
 - [macos-by-keyboard](https://github.com/Slaver/macos-by-keyboard): Belarusian keyboard layout for macOS; my fork adds typographic shortcuts
 - [alaouy/YouTube](https://github.com/alaouy/YouTube/pull/183): contributed support for custom channel URLs
-- [kohana-vk](https://github.com/Slaver/kohana-vk) and [kohana-wordpress](https://github.com/Slaver/kohana-wordpress): early authentication modules for the Kohana framework
 
 ## Certification & education
 
